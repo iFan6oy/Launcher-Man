@@ -131,7 +131,7 @@ public class MovementController : MonoBehaviour
 
     private void Jump()
     {
-        playerRigidbody.velocity = Vector2.up * jumpVelocity;
+        playerRigidbody.linearVelocity = Vector2.up * jumpVelocity;
     }
 
     private bool IsGrounded()
@@ -161,8 +161,8 @@ public class MovementController : MonoBehaviour
         }
 
         if (!m_WallSliding) return;
-        var velocity = playerRigidbody.velocity;
-        playerRigidbody.velocity = new Vector2(velocity.x, Mathf.Clamp(velocity.y, -wallSlidingSpeed, float.MaxValue));
+        var velocity = playerRigidbody.linearVelocity;
+        playerRigidbody.linearVelocity = new Vector2(velocity.x, Mathf.Clamp(velocity.y, -wallSlidingSpeed, float.MaxValue));
     }
 
     private void OnDrawGizmosSelected()
