@@ -1,35 +1,35 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 using TMPro;
 using UnityEngine.SceneManagement;
-
 
 public class Checkpoint : MonoBehaviour
 {
     [SerializeField] TextMeshProUGUI WinLockTxt;
     [SerializeField] GameObject victoryCondition;
+    [SerializeField] int gemsRequired = 7;
 
     private void OnTriggerEnter2D(Collider2D other)
     {
-        if (other.tag == "Player" && CollectGem.gemCount == 7)
+        if (!other.CompareTag("Player")) return;
+
+        if (CollectGem.gemCount >= gemsRequired)
         {
-            victoryCondition.SetActive(false);
-            Destroy(other.gameObject);
+            if (victoryCondition != null) victoryCondition.SetActive(false);
             SceneManager.LoadScene("Win");
         }
         else
         {
-            if (other.tag == "Player" && CollectGem.gemCount == 0)
+            if (WinLockTxt != null)
             {
-                Debug.Log("Collect all gems before exiting!");
-                victoryCondition.SetActive(true);
+                WinLockTxt.text = $"Collect all gems before exiting! ({CollectGem.gemCount}/{gemsRequired})";
             }
+            if (victoryCondition != null) victoryCondition.SetActive(true);
         }
     }
+
     private void OnTriggerExit2D(Collider2D collision)
     {
-        victoryCondition.SetActive(false);
+        if (!collision.CompareTag("Player")) return;
+        if (victoryCondition != null) victoryCondition.SetActive(false);
     }
 }

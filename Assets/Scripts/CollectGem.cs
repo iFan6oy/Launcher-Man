@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using TMPro;
 
@@ -7,20 +5,34 @@ public class CollectGem : MonoBehaviour
 {
     public static int gemCount = 0;
     public TextMeshProUGUI gemCounter;
+    [SerializeField] private int totalGems = 7;
 
-   private void OnTriggerEnter2D(Collider2D other)
+    private void Awake()
     {
-        if(other.gameObject.tag == "Gem")
+        // Statics survive scene loads; reset so every run starts fresh.
+        gemCount = 0;
+    }
+
+    private void Start()
+    {
+        UpdateGUI();
+    }
+
+    private void OnTriggerEnter2D(Collider2D other)
+    {
+        if (other.CompareTag("Gem"))
         {
             gemCount++;
-            Debug.Log("Gem was collected.");
             Destroy(other.gameObject);
+            UpdateGUI();
         }
-        UpdateGUI();
     }
 
     private void UpdateGUI()
     {
-        gemCounter.text = gemCount.ToString();
+        if (gemCounter != null)
+        {
+            gemCounter.text = $"{gemCount} / {totalGems}";
+        }
     }
 }

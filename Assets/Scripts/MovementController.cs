@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 using UnityEngine.Serialization;
 using UnityEngine.SceneManagement;
@@ -6,25 +5,51 @@ using UnityEngine.SceneManagement;
 public class MovementController : MonoBehaviour
 {
     #region Public Variables
-    [Header("Public Fields")]
+    [Header("Movement")]
     public float speed;
-    public float dashDistance;
+    [Tooltip("How quickly the player reaches full speed / stops (units per second^2).")]
+    public float acceleration = 60f;
+
+    [Header("Jumping")]
     public float jumpVelocity;
+    [Tooltip("Fraction of upward velocity kept when the jump key is released early.")]
+    [Range(0f, 1f)] public float jumpCutMultiplier = 0.5f;
+    [Tooltip("Extra jumps allowed while airborne (1 = double jump).")]
+    public int airJumpsMax = 1;
+    [Tooltip("Grace period after walking off a ledge during which a jump still counts as grounded.")]
+    public float coyoteTime = 0.12f;
+    [Tooltip("How early a jump press is remembered before landing.")]
+    public float jumpBufferTime = 0.1f;
+
+    [Header("Dashing")]
+    public float dashDistance;
+    public float dashDuration = 0.15f;
+    public float dashCooldown = 0.6f;
+
+    [Header("Wall Interaction")]
     public Transform frontCheck;
     public float wallSlidingSpeed;
     public Vector2 frontCheckSize;
+    [Tooltip("Horizontal velocity applied away from the wall when wall jumping.")]
+    public float wallJumpPushVelocity = 8f;
+
+    [Header("Lives")]
+    public int lives = 3;
 
     #endregion
 
     #region Private Variables
     private float m_MoveX;
-    private float m_MoveY;
-    private Vector3 m_LastDirection = Vector3.left;
+    private int m_FacingDirection = 1;
     private int m_AirJumpCount;
-    private int m_AirJumpCountMax;
-    private bool m_MovePlayer;
-    private bool m_IsTouchingFront;
     private bool m_WallSliding;
+    private float m_CoyoteTimer;
+    private float m_JumpBufferTimer;
+    private bool m_IsDashing;
+    private float m_DashTimer;
+    private float m_DashCooldownTimer;
+    private float m_DefaultGravityScale;
+    private Vector3 m_RespawnPosition;
     private SpriteRenderer mySpriteRenderer;
     [FormerlySerializedAs("boxCollider2D")]
     [Header("Private Fields")]
@@ -37,101 +62,165 @@ public class MovementController : MonoBehaviour
     #region Unity Event Functions
 
     private void Awake()
-    { 
-        m_AirJumpCountMax = 999999;
+    {
         mySpriteRenderer = GetComponent<SpriteRenderer>();
+        m_DefaultGravityScale = playerRigidbody.gravityScale;
+        m_RespawnPosition = transform.position;
     }
 
     private void Update()
     {
-
-        CheckForMovementInput();
+        ReadInput();
     }
 
     private void FixedUpdate()
     {
-        if (m_MovePlayer)
+        TickTimers();
+        UpdateGroundedState();
+
+        if (m_IsDashing)
         {
-            MovePlayer();
+            DashMovement();
+            return;
         }
+
+        HorizontalMovement();
+        WallCheck();
+        TryConsumeJump();
     }
 
     private void OnTriggerEnter2D(Collider2D other)
     {
-        if (other.tag == "FallDetector") {
-            SceneManager.LoadScene("Lost");
+        if (other.CompareTag("FallDetector"))
+        {
+            Respawn();
         }
     }
- 
 
     #endregion
 
     #region Private Functions
 
-    private void CheckForMovementInput()
+    private void ReadInput()
     {
-        if (IsGrounded())
-        {
-            m_AirJumpCount = 0;
-            m_WallSliding = false;
-        }
-
+        m_MoveX = 0;
         if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow))
         {
-            m_MovePlayer = true;
             m_MoveX = -1;
-            m_MoveY = 0;
-            TurnTowardsDirection(-1);
-            mySpriteRenderer.flipX = true;
+            FaceDirection(-1);
         }
 
         if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow))
         {
-            m_MovePlayer = true;
             m_MoveX = 1;
-            m_MoveY = 0;
-            TurnTowardsDirection(1);
-            mySpriteRenderer.flipX = false;
-
+            FaceDirection(1);
         }
 
-        if (Input.GetKeyDown(KeyCode.LeftShift))
+        if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.UpArrow))
         {
-            Dash();
+            m_JumpBufferTimer = jumpBufferTime;
         }
 
-        if (Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.UpArrow))
+        // Variable jump height: releasing the key early cuts the jump short.
+        if ((Input.GetKeyUp(KeyCode.Space) || Input.GetKeyUp(KeyCode.UpArrow)) &&
+            playerRigidbody.linearVelocity.y > 0f && !m_IsDashing)
         {
-            if (IsGrounded()) Jump();
-            else if (m_AirJumpCount < m_AirJumpCountMax)
-            {
-                Jump();
-                m_AirJumpCount++;
-            }
+            var velocity = playerRigidbody.linearVelocity;
+            playerRigidbody.linearVelocity = new Vector2(velocity.x, velocity.y * jumpCutMultiplier);
         }
 
-        if (m_MovePlayer)
+        if (Input.GetKeyDown(KeyCode.LeftShift) && !m_IsDashing && m_DashCooldownTimer <= 0f)
         {
-            WallCheck();
+            StartDash();
         }
     }
 
-    private void MovePlayer()
+    private void TickTimers()
     {
-        var moveDirection = new Vector3(m_MoveX, m_MoveY).normalized;
-        transform.position += moveDirection * (speed * Time.deltaTime);
-        m_LastDirection = moveDirection;
-        m_MovePlayer = false;
+        if (m_JumpBufferTimer > 0f) m_JumpBufferTimer -= Time.fixedDeltaTime;
+        if (m_DashCooldownTimer > 0f) m_DashCooldownTimer -= Time.fixedDeltaTime;
     }
 
-    private void Dash()
+    private void UpdateGroundedState()
     {
-        transform.position += m_LastDirection * dashDistance;
+        if (IsGrounded())
+        {
+            m_CoyoteTimer = coyoteTime;
+            m_AirJumpCount = 0;
+            m_WallSliding = false;
+        }
+        else if (m_CoyoteTimer > 0f)
+        {
+            m_CoyoteTimer -= Time.fixedDeltaTime;
+        }
+    }
+
+    private void HorizontalMovement()
+    {
+        var velocity = playerRigidbody.linearVelocity;
+        var targetX = m_MoveX * speed;
+        velocity.x = Mathf.MoveTowards(velocity.x, targetX, acceleration * Time.fixedDeltaTime);
+        playerRigidbody.linearVelocity = velocity;
+    }
+
+    private void StartDash()
+    {
+        m_IsDashing = true;
+        m_DashTimer = dashDuration;
+        m_DashCooldownTimer = dashCooldown;
+        playerRigidbody.gravityScale = 0f;
+    }
+
+    private void DashMovement()
+    {
+        var dashSpeed = dashDuration > 0f ? dashDistance / dashDuration : 0f;
+        playerRigidbody.linearVelocity = new Vector2(m_FacingDirection * dashSpeed, 0f);
+
+        m_DashTimer -= Time.fixedDeltaTime;
+        if (m_DashTimer <= 0f)
+        {
+            EndDash();
+        }
+    }
+
+    private void EndDash()
+    {
+        if (!m_IsDashing) return;
+        m_IsDashing = false;
+        playerRigidbody.gravityScale = m_DefaultGravityScale;
+        var velocity = playerRigidbody.linearVelocity;
+        playerRigidbody.linearVelocity = new Vector2(m_MoveX * speed, velocity.y);
+    }
+
+    private void TryConsumeJump()
+    {
+        if (m_JumpBufferTimer <= 0f) return;
+
+        if (m_WallSliding)
+        {
+            // Wall jump: kick away from the wall.
+            playerRigidbody.linearVelocity = new Vector2(-m_FacingDirection * wallJumpPushVelocity, jumpVelocity);
+            m_JumpBufferTimer = 0f;
+            m_AirJumpCount = 0;
+        }
+        else if (m_CoyoteTimer > 0f)
+        {
+            Jump();
+            m_JumpBufferTimer = 0f;
+            m_CoyoteTimer = 0f;
+        }
+        else if (m_AirJumpCount < airJumpsMax)
+        {
+            Jump();
+            m_AirJumpCount++;
+            m_JumpBufferTimer = 0f;
+        }
     }
 
     private void Jump()
     {
-        playerRigidbody.linearVelocity = Vector2.up * jumpVelocity;
+        var velocity = playerRigidbody.linearVelocity;
+        playerRigidbody.linearVelocity = new Vector2(velocity.x, jumpVelocity);
     }
 
     private bool IsGrounded()
@@ -141,8 +230,10 @@ public class MovementController : MonoBehaviour
         return raycastHit2D.collider != null;
     }
 
-    private void TurnTowardsDirection(int direction)
+    private void FaceDirection(int direction)
     {
+        m_FacingDirection = direction;
+        mySpriteRenderer.flipX = direction == -1;
         var position = frontCheck.localPosition;
         position = new Vector2(0.55f * direction, position.y);
         frontCheck.localPosition = position;
@@ -150,15 +241,8 @@ public class MovementController : MonoBehaviour
 
     private void WallCheck()
     {
-        m_IsTouchingFront = Physics2D.OverlapBox(frontCheck.position, frontCheckSize, 0f, platformsLayerMask);
-        if (!IsGrounded() && m_IsTouchingFront)
-        {
-            m_WallSliding = true;
-        }
-        else
-        {
-            m_WallSliding = false;
-        }
+        var isTouchingFront = Physics2D.OverlapBox(frontCheck.position, frontCheckSize, 0f, platformsLayerMask);
+        m_WallSliding = !IsGrounded() && isTouchingFront && m_MoveX != 0;
 
         if (!m_WallSliding) return;
         var velocity = playerRigidbody.linearVelocity;
@@ -167,14 +251,33 @@ public class MovementController : MonoBehaviour
 
     private void OnDrawGizmosSelected()
     {
-        Gizmos.DrawCube(frontCheck.position, frontCheckSize);
+        if (frontCheck == null) return;
         Gizmos.color = Color.green;
+        Gizmos.DrawCube(frontCheck.position, frontCheckSize);
     }
 
     #endregion
 
     #region Public Functions
 
+    public void Respawn()
+    {
+        lives--;
+        if (lives <= 0)
+        {
+            SceneManager.LoadScene("Lost");
+            return;
+        }
+
+        EndDash();
+        playerRigidbody.linearVelocity = Vector2.zero;
+        transform.position = m_RespawnPosition;
+    }
+
+    public void SetCheckpoint(Vector3 position)
+    {
+        m_RespawnPosition = position;
+    }
 
     #endregion
 }

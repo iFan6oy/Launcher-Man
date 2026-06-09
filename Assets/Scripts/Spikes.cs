@@ -1,14 +1,15 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 public class Spikes : MonoBehaviour
 {
     private void OnTriggerEnter2D(Collider2D collision)
     {
-        if (collision.tag == "Player") {
-            SceneManager.LoadScene("Lost");
+        if (!collision.CompareTag("Player")) return;
+
+        var player = collision.GetComponent<MovementController>();
+        if (player != null)
+        {
+            player.Respawn();
         }
     }
 }
