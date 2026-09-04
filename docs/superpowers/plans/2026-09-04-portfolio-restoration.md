@@ -4,7 +4,7 @@
 
 **Goal:** Turn Launcher-Man into a polished Unity/C# portfolio artifact that clearly preserves its 2023 origin and its 2026 Unity 6/gameplay modernization.
 
-**Architecture:** Keep the validated Unity 6.3.7f1 project and current gameplay code as the modernized baseline. Do not perform another gameplay rewrite; focus on documentation, validation, repository hygiene, and a clean public-facing branch name.
+**Architecture:** Keep the validated Unity 6000.3.7f1 project and current gameplay code as the modernized baseline. Do not perform another gameplay rewrite; focus on documentation, validation, repository hygiene, and a clean public-facing branch name.
 
 **Tech Stack:** Unity 6000.3.7f1, C#, Rigidbody2D/Physics2D, Tilemap, TextMesh Pro/uGUI, Unity Test Framework.
 
@@ -68,7 +68,7 @@ The controls table must document:
 
 The movement systems section may claim only functionality present in the current controller: acceleration/deceleration, coyote time, jump buffering, variable jump height, double jump, wall slide, wall jump, dash duration/cooldown, lives, respawn, and checkpoint support.
 
-The running section must specify **Unity 6000.3.7f1** and instruct the reader to open the project root through Unity Hub, then open the Intro/MainMenu scene path used by the project.
+The running section must specify **Unity 6000.3.7f1**, instruct the reader to open the repository root through Unity Hub, and identify `Assets/Scenes/Intro.unity` as the first scene to open for the full flow. Also note that `Assets/Scenes/MainMenu.unity` can be opened directly when skipping the intro during development.
 
 Do not add a screenshot section unless an actual gameplay capture is available during validation.
 
@@ -106,7 +106,7 @@ flowchart TD
     Hazards[Spikes / Fall Detector] --> Respawn[Lives + Respawn]
     Checkpoint[Checkpoint Trigger] --> Respawn
     Gems[Gem Triggers] --> Progress[Gem Counter / Progression]
-    Scenes[Menu / Level / Win / Lost Scenes] --> Flow[Game Flow]
+    Scenes[Intro / MainMenu / Level1 / Win / Lost] --> Flow[Game Flow]
 ```
 
 Below it, describe:
@@ -122,7 +122,7 @@ Do not describe a formal state-machine class or service architecture that does n
 
 - [ ] **Step 4: Review every documentation claim against current source**
 
-Check `MovementController.cs`, `CollectGem.cs`, `Checkpoint.cs`, `Spikes.cs`, `MainMenu.cs`, `ProjectSettings/ProjectVersion.txt`, and `Packages/manifest.json`. Remove any claim not supported by those files or project assets.
+Check `MovementController.cs`, `CollectGem.cs`, `Checkpoint.cs`, `Spikes.cs`, `MainMenu.cs`, `ProjectSettings/ProjectVersion.txt`, `Packages/manifest.json`, and the scenes under `Assets/Scenes/`. Remove any claim not supported by those files or project assets.
 
 - [ ] **Step 5: Commit documentation**
 
@@ -160,9 +160,10 @@ Expected: process exits successfully with no blocking C# compile error. Review `
 
 - [ ] **Step 2: Perform the gameplay smoke test in Editor Play Mode**
 
-Validate this exact checklist:
+Start with `Assets/Scenes/Intro.unity` and validate this exact checklist:
 
 ```text
+[ ] Intro progresses into the menu/game flow.
 [ ] Main menu enters the playable level.
 [ ] A/D and arrow-key movement work.
 [ ] Ground jump works.
@@ -307,7 +308,7 @@ Ensure documentation never describes Unity 6, coyote time, jump buffering, the m
 
 - [ ] **Step 3: Verify project import instructions from a clean clone**
 
-Clone `main`, open through Unity Hub with 6000.3.7f1, and confirm the repository does not depend on a local `Library/` directory or generated IDE project files.
+Clone `main`, open through Unity Hub with 6000.3.7f1, open `Assets/Scenes/Intro.unity`, and confirm the repository does not depend on a local `Library/` directory or generated IDE project files.
 
 - [ ] **Step 4: Add real media only if captured from the validated build**
 
